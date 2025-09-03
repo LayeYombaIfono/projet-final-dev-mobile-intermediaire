@@ -28,6 +28,7 @@ class MyApp extends StatelessWidget {
           primary: const Color(0xFF094C56), // Vert foncé pour connexion
           secondary: const Color(0xFF8BA7AD), // Couleur pour inscription
           surface: Colors.white,
+          // ignore: deprecated_member_use
           background: const Color(0xFFF9F9F9), // Gris très clair
           error: const Color(0xFFE57373),
         ),
