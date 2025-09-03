@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import '../models/user.dart';
+import '../models/note.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
@@ -93,13 +95,14 @@ class DatabaseHelper {
       }
 
       // Créer le nouvel utilisateur
-      final hashedPassword = _hashPassword(password);
-      final userId = await db.insert('users', {
-        'username': username,
-        'phone': phone,
-        'password': hashedPassword,
-        'created_at': DateTime.now().toIso8601String(),
-      });
+      final user = User(
+        username: username,
+        phone: phone,
+        password: _hashPassword(password),
+        createdAt: DateTime.now(),
+      );
+
+      final userId = await db.insert('users', user.toMap());
 
       return {
         'success': true,
@@ -126,10 +129,11 @@ class DatabaseHelper {
       );
 
       if (result.isNotEmpty) {
+        final user = User.fromMap(result.first);
         return {
           'success': true,
           'message': 'Connexion réussie',
-          'user': result.first,
+          'user': user.toMap(),
         };
       } else {
         return {'success': false, 'message': 'Nom d\'utilisateur/téléphone ou mot de passe incorrect'};
@@ -149,8 +153,34 @@ class DatabaseHelper {
     return result.isNotEmpty;
   }
 
-  // Méthodes CRUD pour les notes
-  Future<List<Map<String, dynamic>>> getNotes(int userId) async {
+  Future<User?> getUserById(int userId) async {
+    final db = await database;
+    final result = await db.query(
+      'users',
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+    
+    if (result.isNotEmpty) {
+      return User.fromMap(result.first);
+    }
+    return null;
+  }
+
+  // Méthodes CRUD pour les notes avec modèles
+  Future<List<Note>> getNotes(int userId) async {
+    final db = await database;
+    final result = await db.query(
+      'notes',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'updated_at DESC',
+    );
+    
+    return result.map((map) => Note.fromMap(map)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getNotesAsMap(int userId) async {
     final db = await database;
     return await db.query(
       'notes',
@@ -166,15 +196,17 @@ class DatabaseHelper {
     String? description,
   }) async {
     final db = await database;
-    final now = DateTime.now().toIso8601String();
+    final now = DateTime.now();
     
-    return await db.insert('notes', {
-      'user_id': userId,
-      'title': title,
-      'description': description ?? '',
-      'created_at': now,
-      'updated_at': now,
-    });
+    final note = Note(
+      userId: userId,
+      title: title,
+      description: description ?? '',
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    return await db.insert('notes', note.toMap());
   }
 
   Future<int> updateNote({
@@ -184,13 +216,27 @@ class DatabaseHelper {
   }) async {
     final db = await database;
     
+    // Récupérer la note existante pour garder la date de création
+    final existingResult = await db.query(
+      'notes',
+      where: 'id = ?',
+      whereArgs: [noteId],
+    );
+    
+    if (existingResult.isEmpty) {
+      throw Exception('Note non trouvée');
+    }
+    
+    final existingNote = Note.fromMap(existingResult.first);
+    final updatedNote = existingNote.copyWith(
+      title: title,
+      description: description ?? '',
+      updatedAt: DateTime.now(),
+    );
+
     return await db.update(
       'notes',
-      {
-        'title': title,
-        'description': description ?? '',
-        'updated_at': DateTime.now().toIso8601String(),
-      },
+      updatedNote.toMap(),
       where: 'id = ?',
       whereArgs: [noteId],
     );
@@ -203,5 +249,19 @@ class DatabaseHelper {
       where: 'id = ?',
       whereArgs: [noteId],
     );
+  }
+
+  Future<Note?> getNoteById(int noteId) async {
+    final db = await database;
+    final result = await db.query(
+      'notes',
+      where: 'id = ?',
+      whereArgs: [noteId],
+    );
+    
+    if (result.isNotEmpty) {
+      return Note.fromMap(result.first);
+    }
+    return null;
   }
 }

@@ -29,11 +29,25 @@ class _HomeState extends State<Home> {
       _isLoading = true;
     });
 
-    final notes = await _databaseHelper.getNotes(widget.user['id']);
-    setState(() {
-      _notes = notes;
-      _isLoading = false;
-    });
+    try {
+      final notes = await _databaseHelper.getNotesAsMap(widget.user['id']);
+      setState(() {
+        _notes = notes;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur lors du chargement: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _deleteNote(int noteId) async {
